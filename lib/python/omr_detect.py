@@ -4,13 +4,24 @@ OMR Detection using YOLO
 Detects a, b, c, d, double, null bubbles and sorts them by position
 """
 
+# Suppress all YOLO/Ultralytics logging BEFORE importing
+import os
+os.environ['YOLO_VERBOSE'] = 'False'
+
 import sys
 import json
 import base64
-from io import BytesIO
+from io import BytesIO, StringIO
 from PIL import Image, ImageDraw, ImageFont, ImageEnhance
+
+# Redirect stderr to suppress Ultralytics output
+old_stderr = sys.stderr
+sys.stderr = StringIO()
+
 from ultralytics import YOLO
-import os
+
+# Restore stderr
+sys.stderr = old_stderr
 
 # ==================== Configuration ====================
 # Line thickness scaling configuration
@@ -38,8 +49,22 @@ CLASS_MAPPING = {
 
 def load_model():
     """Load YOLO model"""
+    # Redirect YOLO's stdout/stderr to suppress logs
+    import sys
+    from io import StringIO
+    old_stdout = sys.stdout
+    old_stderr = sys.stderr
+    sys.stdout = StringIO()
+    sys.stderr = StringIO()
+
     model_path = os.path.join(os.path.dirname(__file__), 'OMR', 'best.pt')
-    return YOLO(model_path)
+    model = YOLO(model_path)
+
+    # Restore stdout/stderr
+    sys.stdout = old_stdout
+    sys.stderr = old_stderr
+
+    return model
 
 def preprocess_image(image):
     """
@@ -280,6 +305,10 @@ def main():
     Output: JSON with {success, answers, detections, annotated_image}
     """
     try:
+        # Suppress YOLO logging to stderr
+        import warnings
+        warnings.filterwarnings('ignore')
+
         # Read from stdin
         stdin_input = sys.stdin.read().strip()
 

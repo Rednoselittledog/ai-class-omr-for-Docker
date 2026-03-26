@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase'
+import pool from '@/lib/db'
 
-// GET all submissions for an exam
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url)
@@ -14,20 +13,12 @@ export async function GET(request: NextRequest) {
       )
     }
 
-    const supabase = createClient()
+    const result = await pool.query(
+      'SELECT * FROM submissions WHERE exam_id = $1 ORDER BY created_at DESC',
+      [examId]
+    )
 
-    const { data, error } = await supabase
-      .from('submissions')
-      .select('*')
-      .eq('exam_id', examId)
-      .order('created_at', { ascending: false })
-
-    if (error) {
-      console.error('Supabase error:', error)
-      return NextResponse.json({ error: error.message }, { status: 500 })
-    }
-
-    return NextResponse.json({ data })
+    return NextResponse.json({ data: result.rows })
   } catch (error) {
     console.error('Error fetching submissions:', error)
     return NextResponse.json(
@@ -37,7 +28,6 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// POST - Create new submission
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json()
@@ -50,26 +40,14 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const supabase = createClient()
+    const result = await pool.query(
+      `INSERT INTO submissions (exam_id, image_url, field_values, score, total)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING *`,
+      [exam_id, image_url, field_values, score || 0, total || 0]
+    )
 
-    const { data, error } = await supabase
-      .from('submissions')
-      .insert({
-        exam_id,
-        image_url,
-        field_values,
-        score: score || 0,
-        total: total || 0
-      })
-      .select()
-      .single()
-
-    if (error) {
-      console.error('Supabase error:', error)
-      return NextResponse.json({ error: error.message }, { status: 500 })
-    }
-
-    return NextResponse.json({ data })
+    return NextResponse.json({ data: result.rows[0] })
   } catch (error) {
     console.error('Error creating submission:', error)
     return NextResponse.json(

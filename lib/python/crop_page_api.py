@@ -80,15 +80,15 @@ def crop_page_api(image_data):
 
 def main():
     """Main entry point for CLI usage"""
-    if len(sys.argv) < 2:
+    # Read base64 image from stdin instead of argument (avoids E2BIG error)
+    image_data = sys.stdin.read().strip()
+
+    if not image_data:
         print(json.dumps({
             'success': False,
             'error': 'No image data provided'
         }))
         sys.exit(1)
-
-    # Get base64 image from argument
-    image_data = sys.argv[1]
 
     # Process image
     result = crop_page_api(image_data)

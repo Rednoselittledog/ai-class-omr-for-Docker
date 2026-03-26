@@ -1,11 +1,11 @@
-import { createClient } from '@/lib/supabase-server'
 import { NextRequest, NextResponse } from 'next/server'
+import { writeFile } from 'fs/promises'
+import { join } from 'path'
+import { randomUUID } from 'crypto'
 
 export async function POST(request: NextRequest) {
   try {
-    const supabase = await createClient()
     const formData = await request.formData()
-
     const file = formData.get('file') as File
     const fileName = formData.get('fileName') as string
 
@@ -16,36 +16,21 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Convert File to ArrayBuffer
     const arrayBuffer = await file.arrayBuffer()
     const buffer = Buffer.from(arrayBuffer)
 
-    // Upload to Supabase Storage
-    const { data, error } = await supabase.storage
-      .from('answer-sheets')
-      .upload(fileName, buffer, {
-        contentType: file.type,
-        upsert: false
-      })
+    const uniqueFileName = `${randomUUID()}-${fileName}`
+    const uploadPath = join(process.cwd(), 'public', 'uploads', uniqueFileName)
 
-    if (error) {
-      console.error('Storage upload error:', error)
-      return NextResponse.json(
-        { error: 'Failed to upload file', details: error.message },
-        { status: 500 }
-      )
-    }
+    await writeFile(uploadPath, buffer)
 
-    // Get public URL
-    const { data: publicUrlData } = supabase.storage
-      .from('answer-sheets')
-      .getPublicUrl(data.path)
+    const publicUrl = `/api/uploads/${uniqueFileName}`
 
     return NextResponse.json(
       {
         success: true,
-        publicUrl: publicUrlData.publicUrl,
-        path: data.path
+        publicUrl,
+        path: uniqueFileName
       },
       { status: 200 }
     )

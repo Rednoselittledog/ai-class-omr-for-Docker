@@ -32,13 +32,18 @@ export async function POST(request: NextRequest) {
 
 function runPythonScript(scriptPath: string, imageData: string): Promise<any> {
   return new Promise((resolve, reject) => {
+    console.log('🐍 Spawning Python OCR detection:', scriptPath)
     // Pass TYPHOON_OCR env variable to Python
     const env = { ...process.env }
 
-    const python = spawn('python3', [scriptPath, imageData], { env })
+    const python = spawn('python3', [scriptPath], { env })
 
     let stdout = ''
     let stderr = ''
+
+    // Send image data via stdin instead of argument (avoids E2BIG)
+    python.stdin.write(imageData)
+    python.stdin.end()
 
     python.stdout.on('data', (data) => {
       stdout += data.toString()

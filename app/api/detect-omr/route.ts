@@ -50,6 +50,7 @@ function runPythonScript(
   showAllLabels?: boolean
 ): Promise<any> {
   return new Promise((resolve, reject) => {
+    console.log('🐍 Spawning Python OMR detection:', scriptPath)
     const python = spawn('python3', [scriptPath])
 
     let stdout = ''
@@ -87,7 +88,10 @@ function runPythonScript(
       }
 
       try {
-        const result = JSON.parse(stdout)
+        // Get the last line which should be the JSON output
+        const lines = stdout.trim().split('\n')
+        const jsonOutput = lines[lines.length - 1]
+        const result = JSON.parse(jsonOutput)
         resolve(result)
       } catch (error) {
         reject(new Error(`Failed to parse Python output: ${stdout}`))

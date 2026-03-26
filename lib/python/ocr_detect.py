@@ -57,15 +57,16 @@ def extract_text_from_image(image_base64, api_key):
 def main():
     """
     CLI interface
-    Usage: python ocr_detect.py <base64_image>
+    Usage: echo <base64_image> | python ocr_detect.py
     Output: JSON with {success, text}
     """
-    if len(sys.argv) < 2:
-        print(json.dumps({'success': False, 'error': 'No image provided'}))
-        sys.exit(1)
-
     try:
-        image_base64 = sys.argv[1]
+        # Read base64 image from stdin instead of argument (avoids E2BIG)
+        image_base64 = sys.stdin.read().strip()
+
+        if not image_base64:
+            print(json.dumps({'success': False, 'error': 'No image provided'}))
+            sys.exit(1)
 
         # Get API key from environment
         api_key = os.getenv('TYPHOON_OCR', '')

@@ -1,14 +1,11 @@
-import { createClient } from '@/lib/supabase-server'
+import pool from '@/lib/db'
 import { NextRequest, NextResponse } from 'next/server'
 
 export async function POST(request: NextRequest) {
   try {
-    const supabase = await createClient()
     const body = await request.json()
-
     const { name, canvas_size, fields, answer_key, image_url } = body
 
-    // Validate required fields
     if (!name || !canvas_size || !fields) {
       return NextResponse.json(
         { error: 'Missing required fields: name, canvas_size, fields' },
@@ -16,29 +13,15 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Insert exam (use insert instead of upsert for simplicity)
-    const { data, error } = await supabase
-      .from('exams')
-      .insert({
-        name,
-        canvas_size,
-        fields,
-        answer_key: answer_key || {},
-        image_url: image_url || null
-      })
-      .select()
-      .single()
-
-    if (error) {
-      console.error('Supabase error:', error)
-      return NextResponse.json(
-        { error: 'Failed to save exam', details: error.message },
-        { status: 500 }
-      )
-    }
+    const result = await pool.query(
+      `INSERT INTO exams (name, canvas_size, fields, answer_key, image_url)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING *`,
+      [name, canvas_size, fields, answer_key || {}, image_url || null]
+    )
 
     return NextResponse.json(
-      { success: true, data },
+      { success: true, data: result.rows[0] },
       { status: 200 }
     )
   } catch (error) {
@@ -52,24 +35,11 @@ export async function POST(request: NextRequest) {
 
 export async function GET() {
   try {
-    const supabase = await createClient()
+    const result = await pool.query(
+      'SELECT * FROM exams WHERE deleted_at IS NULL ORDER BY created_at DESC'
+    )
 
-    // Only fetch non-deleted exams (soft delete)
-    const { data, error } = await supabase
-      .from('exams')
-      .select('*')
-      .is('deleted_at', null)
-      .order('created_at', { ascending: false })
-
-    if (error) {
-      console.error('Supabase error:', error)
-      return NextResponse.json(
-        { error: 'Failed to fetch exams', details: error.message },
-        { status: 500 }
-      )
-    }
-
-    return NextResponse.json({ data }, { status: 200 })
+    return NextResponse.json({ data: result.rows }, { status: 200 })
   } catch (error) {
     console.error('API error:', error)
     return NextResponse.json(

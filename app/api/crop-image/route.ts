@@ -47,10 +47,15 @@ function runPythonScript(
   imageData: string
 ): Promise<any> {
   return new Promise((resolve, reject) => {
-    const python = spawn("python3", [scriptPath, imageData]);
+    console.log('🐍 Spawning Python script:', scriptPath)
+    const python = spawn("python3", [scriptPath]);
 
     let stdout = "";
     let stderr = "";
+
+    // Send image data via stdin instead of argument (avoids E2BIG)
+    python.stdin.write(imageData);
+    python.stdin.end();
 
     python.stdout.on("data", (data) => {
       stdout += data.toString();

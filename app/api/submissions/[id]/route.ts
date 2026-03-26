@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase'
+import pool from '@/lib/db'
 
-// PATCH - Update existing submission
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -10,35 +9,50 @@ export async function PATCH(
     const { id } = await params
     const body = await request.json()
     const { field_values, score, total } = body
-    const submissionId = id
 
-    if (!submissionId) {
+    const updates: string[] = []
+    const values: any[] = []
+    let paramCount = 1
+
+    if (field_values !== undefined) {
+      updates.push(`field_values = $${paramCount}`)
+      values.push(field_values)
+      paramCount++
+    }
+    if (score !== undefined) {
+      updates.push(`score = $${paramCount}`)
+      values.push(score)
+      paramCount++
+    }
+    if (total !== undefined) {
+      updates.push(`total = $${paramCount}`)
+      values.push(total)
+      paramCount++
+    }
+
+    if (updates.length === 0) {
       return NextResponse.json(
-        { error: 'Submission ID is required' },
+        { error: 'No fields to update' },
         { status: 400 }
       )
     }
 
-    const supabase = createClient()
+    updates.push(`updated_at = NOW()`)
+    values.push(id)
 
-    const updateData: any = {}
-    if (field_values !== undefined) updateData.field_values = field_values
-    if (score !== undefined) updateData.score = score
-    if (total !== undefined) updateData.total = total
+    const result = await pool.query(
+      `UPDATE submissions SET ${updates.join(', ')} WHERE id = $${paramCount} RETURNING *`,
+      values
+    )
 
-    const { data, error } = await supabase
-      .from('submissions')
-      .update(updateData)
-      .eq('id', submissionId)
-      .select()
-      .single()
-
-    if (error) {
-      console.error('Supabase error:', error)
-      return NextResponse.json({ error: error.message }, { status: 500 })
+    if (result.rows.length === 0) {
+      return NextResponse.json(
+        { error: 'Submission not found' },
+        { status: 404 }
+      )
     }
 
-    return NextResponse.json({ data })
+    return NextResponse.json({ data: result.rows[0] })
   } catch (error) {
     console.error('Error updating submission:', error)
     return NextResponse.json(
@@ -48,33 +62,14 @@ export async function PATCH(
   }
 }
 
-// DELETE - Delete submission
 export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const { id } = await params
-    const submissionId = id
 
-    if (!submissionId) {
-      return NextResponse.json(
-        { error: 'Submission ID is required' },
-        { status: 400 }
-      )
-    }
-
-    const supabase = createClient()
-
-    const { error } = await supabase
-      .from('submissions')
-      .delete()
-      .eq('id', submissionId)
-
-    if (error) {
-      console.error('Supabase error:', error)
-      return NextResponse.json({ error: error.message }, { status: 500 })
-    }
+    await pool.query('DELETE FROM submissions WHERE id = $1', [id])
 
     return NextResponse.json({ success: true })
   } catch (error) {

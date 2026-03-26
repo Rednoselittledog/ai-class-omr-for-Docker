@@ -1,13 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase'
+import pool from '@/lib/db'
 import ExcelJS from 'exceljs'
 
-// GET - Export submissions to CSV or Excel
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url)
     const examId = searchParams.get('exam_id')
-    const format = searchParams.get('format') || 'csv' // csv or excel
+    const format = searchParams.get('format') || 'csv'
 
     if (!examId) {
       return NextResponse.json(
@@ -16,35 +15,23 @@ export async function GET(request: NextRequest) {
       )
     }
 
-    const supabase = createClient()
-
-    // Fetch exam data
-    const { data: exam, error: examError } = await supabase
-      .from('exams')
-      .select('*')
-      .eq('id', examId)
-      .single()
-
-    if (examError || !exam) {
+    const examResult = await pool.query('SELECT * FROM exams WHERE id = $1', [examId])
+    if (examResult.rows.length === 0) {
       return NextResponse.json({ error: 'Exam not found' }, { status: 404 })
     }
+    const exam = examResult.rows[0]
 
-    // Fetch submissions
-    const { data: submissions, error: submissionsError } = await supabase
-      .from('submissions')
-      .select('*')
-      .eq('exam_id', examId)
-      .order('created_at', { ascending: false })
+    const submissionsResult = await pool.query(
+      'SELECT * FROM submissions WHERE exam_id = $1 ORDER BY created_at DESC',
+      [examId]
+    )
 
-    if (submissionsError) {
-      return NextResponse.json({ error: submissionsError.message }, { status: 500 })
-    }
-
-    if (!submissions || submissions.length === 0) {
+    if (submissionsResult.rows.length === 0) {
       return NextResponse.json({ error: 'No submissions found' }, { status: 404 })
     }
 
-    // Get fields with answers
+    const submissions = submissionsResult.rows
+
     const fieldsWithAnswer = Object.entries(exam.fields)
       .filter(([_, field]: [string, any]) => field.has_answer === 1)
       .map(([id, field]: [string, any]) => ({ id, ...field }))
@@ -63,18 +50,14 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// Export to CSV
 function exportToCSV(examId: string, exam: any, submissions: any[], fieldsWithAnswer: any[]) {
-  // Build CSV header
   const headers = ['ลำดับ', 'วันที่', 'คะแนน', 'คะแนนเต็ม', 'เปอร์เซ็นต์']
 
-  // Add field headers (student answer + correct answer)
   fieldsWithAnswer.forEach(field => {
     headers.push(`${field.name} (คำตอบ)`)
     headers.push(`${field.name} (เฉลย)`)
   })
 
-  // Build CSV rows
   const rows = submissions.map((sub, index) => {
     const row = [
       (index + 1).toString(),
@@ -84,7 +67,6 @@ function exportToCSV(examId: string, exam: any, submissions: any[], fieldsWithAn
       sub.total > 0 ? ((sub.score / sub.total) * 100).toFixed(1) : '0'
     ]
 
-    // Add field values
     fieldsWithAnswer.forEach(field => {
       const studentAnswer = sub.field_values[field.id]
       const correctAnswer = exam.answer_key[field.id]
@@ -96,17 +78,13 @@ function exportToCSV(examId: string, exam: any, submissions: any[], fieldsWithAn
     return row
   })
 
-  // Combine into CSV string
   const csvContent = [
     headers.join(','),
     ...rows.map(row => row.map(cell => `"${cell}"`).join(','))
   ].join('\n')
 
-  // Add BOM for Thai characters
   const bom = '\uFEFF'
   const csvWithBom = bom + csvContent
-
-  // Create safe filename
   const safeFilename = `exam_${examId}_submissions_${Date.now()}.csv`
 
   return new NextResponse(csvWithBom, {
@@ -117,12 +95,10 @@ function exportToCSV(examId: string, exam: any, submissions: any[], fieldsWithAn
   })
 }
 
-// Export to Excel
 async function exportToExcel(examId: string, exam: any, submissions: any[], fieldsWithAnswer: any[]) {
   const workbook = new ExcelJS.Workbook()
   const worksheet = workbook.addWorksheet('Submissions')
 
-  // Build header row
   const headers = ['ลำดับ', 'วันที่', 'คะแนน', 'คะแนนเต็ม', 'เปอร์เซ็นต์']
 
   fieldsWithAnswer.forEach(field => {
@@ -130,7 +106,6 @@ async function exportToExcel(examId: string, exam: any, submissions: any[], fiel
     headers.push(`${field.name} (เฉลย)`)
   })
 
-  // Add header row with styling
   const headerRow = worksheet.addRow(headers)
   headerRow.font = { bold: true }
   headerRow.fill = {
@@ -140,7 +115,6 @@ async function exportToExcel(examId: string, exam: any, submissions: any[], fiel
   }
   headerRow.alignment = { horizontal: 'center', vertical: 'middle' }
 
-  // Add data rows
   submissions.forEach((sub, index) => {
     const row = [
       index + 1,
@@ -161,8 +135,7 @@ async function exportToExcel(examId: string, exam: any, submissions: any[], fiel
     worksheet.addRow(row)
   })
 
-  // Auto-fit columns
-  worksheet.columns.forEach((column, index) => {
+  worksheet.columns.forEach((column) => {
     let maxLength = 0
     column.eachCell?.({ includeEmpty: true }, (cell) => {
       const columnLength = cell.value ? cell.value.toString().length : 10
@@ -173,10 +146,7 @@ async function exportToExcel(examId: string, exam: any, submissions: any[], fiel
     column.width = maxLength < 10 ? 10 : maxLength + 2
   })
 
-  // Generate buffer
   const buffer = await workbook.xlsx.writeBuffer()
-
-  // Create safe filename
   const safeFilename = `exam_${examId}_submissions_${Date.now()}.xlsx`
 
   return new NextResponse(buffer, {
