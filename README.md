@@ -1,12 +1,15 @@
-# ระบบ OMR Exam Detection
+# OMR Exam Detection System
 
-ระบบตรวจข้อสอบ OMR อัตโนมัติด้วย AI (YOLO + Typhoon OCR)
+An automated OMR exam grading system powered by AI (YOLO + Typhoon OCR).
 
-## requirements
-1. Docker/ Docker Desktop
-2. Disk space 15-20 GB
+## Requirements
 
-## วิธีรัน
+1. Docker / Docker Desktop
+2. 15-20 GB of available disk space
 
-1. เข้าเว็บ https://playground.opentyphoon.ai/settings/api-key สมัครแล้วนำ API key มาใส่ใน docker-compose ในบรรทัดที่ 30 TYPHOON_OCR=วาง key ตรงนี้
-2. รัน docker compose up --build
+## How to Run
+
+1. Go to [https://playground.opentyphoon.ai/settings/api-key](https://playground.opentyphoon.ai/settings/api-key), sign up, and generate an API key. Copy and paste your key into the `docker-compose.yml` file on line 30: `TYPHOON_OCR=your_api_key_here`.
+2. Run the following command to build and start the containers:
+   ```bash
+   docker compose up --build
